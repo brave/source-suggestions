@@ -37,6 +37,19 @@ SIMILARITY_CUTOFF_RATIO = os.getenv('SIMILARITY_CUTOFF_RATIO', 0.9)
 SOURCE_SIMILARITY_T10 = os.getenv('SOURCE_SIMILARITY_T10', "source_similarity_t10.{LANG_REGION}")
 SOURCE_SIMILARITY_T10_HR = os.getenv('SOURCE_SIMILARITY_T10_HR', "source_similarity_t10_hr.{LANG_REGION}")
 
+EXCLUDED_DOMAINS = [
+    'nytimes.com',
+    'nypost.com',
+    'the-sun.com',
+    'thesun.co.uk',
+    'pagesix.com',
+    'marketwatch.com',
+    'wsj.com',
+    'dowjones.com',
+    'dowjones.io',
+    'dj.com',
+]
+
 SOURCE_EMBEDDINGS = os.getenv('SOURCE_EMBEDDINGS', "SOURCE_EMBEDDINGS.{LANG_REGION}")
 
 if SENTRY_URL := os.getenv('SENTRY_URL'):

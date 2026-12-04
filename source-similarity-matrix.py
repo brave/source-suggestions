@@ -13,7 +13,8 @@ from embeddings import (EMBEDDING_DIMENSIONALITY,
                         compute_source_representation_from_articles,
                         compute_source_similarity)
 from utils import (clean_source_similarity_file, download_file,
-                   get_source_id_for_title, upload_file)
+                   filter_excluded_sources, get_source_id_for_title,
+                   upload_file)
 
 logger = get_logger()
 
@@ -44,6 +45,7 @@ for lang_region, model_name in config.LANG_REGION_MODEL_MAP:
         logger.info(e)
         continue
 
+    sources_data = filter_excluded_sources(sources_data)
     sources_df = pd.json_normalize(sources_data)
     sources_df["source_representation"] = np.nan
 
