@@ -23,7 +23,7 @@ def history_path(lang_region):
 def sanitize_articles_history(lang_region):
     df = pd.read_csv(history_path(lang_region), header=None, names=HISTORY_COLUMNS)
     df = df[df.publisher_id != 'publisher_id']
-    df = df.drop_duplicates().dropna()
+    df = df.drop_duplicates().dropna(subset=['title', 'publish_time', 'publisher_id'])
     cutoff_date = pd.Timestamp.now().normalize() - pd.Timedelta(days=2*31)
     df = df[pd.to_datetime(df.publish_time, errors='coerce') > cutoff_date]
     df.to_csv(history_path(lang_region), index=False, header=False)
