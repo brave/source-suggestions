@@ -1,4 +1,5 @@
 import json
+import os
 import pathlib
 
 import pandas as pd
@@ -11,14 +12,22 @@ from utils import download_file, upload_file
 logger = get_logger()
 
 
+HISTORY_COLUMNS = ['title', 'description', 'publish_time', 'publisher_id']
+MIN_RETAINED_RATIO = 0.5
+
+
+def history_path(lang_region):
+    return os.path.join(config.OUTPUT_DIR, config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region))
+
+
 def sanitize_articles_history(lang_region):
-    articles_history_df = pd.read_csv(config.OUTPUT_DIR + config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region))
-    articles_history_df = articles_history_df.drop_duplicates().dropna()
+    df = pd.read_csv(history_path(lang_region), header=None, names=HISTORY_COLUMNS)
+    df = df[df.publisher_id != 'publisher_id']
+    df = df.drop_duplicates().dropna()
     cutoff_date = pd.Timestamp.now().normalize() - pd.Timedelta(days=2*31)
-    # purge articles older than 2 months
-    articles_history_df = articles_history_df[pd.to_datetime(
-        articles_history_df.iloc[:, 2]) > cutoff_date]
-    articles_history_df.to_csv(config.OUTPUT_DIR + config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region), index=False)
+    df = df[pd.to_datetime(df.publish_time, errors='coerce') > cutoff_date]
+    df.to_csv(history_path(lang_region), index=False, header=False)
+    return len(df)
 
 
 def accumulate_articles(articles, lang_region):
@@ -28,7 +37,7 @@ def accumulate_articles(articles, lang_region):
         publish_time = article['publish_time']
         publisher_id = article['publisher_id']
 
-        with open(config.OUTPUT_DIR + config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region), "a") as f:
+        with open(history_path(lang_region), "a") as f:
             f.write('"' + '","'.join([title, description, publish_time, publisher_id]) + '"\n')
 
 
@@ -39,30 +48,41 @@ for lang_region, model in config.LANG_REGION_MODEL_MAP:
 
     pathlib.Path(config.OUTPUT_DIR).mkdir(parents=True, exist_ok=True)
 
+    previous_rows = 0
     try:
-
         if not config.NO_DOWNLOAD:
-            download_file(feed_file, config.PUB_S3_BUCKET, f"brave-today/{feed_file}")
-            download_file(config.OUTPUT_DIR + config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region),
-                          config.PUB_S3_BUCKET,
-                          f"source-suggestions/{config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region)}")
+            if not download_file(feed_file, config.PUB_S3_BUCKET, f"brave-today/{feed_file}"):
+                logger.error(f"Feed {feed_file} not found. Skipping {lang_region}")
+                continue
+            if download_file(history_path(lang_region),
+                             config.PUB_S3_BUCKET,
+                             f"source-suggestions/{config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region)}"):
+                with open(history_path(lang_region)) as f:
+                    previous_rows = sum(1 for _ in f)
+            else:
+                logger.warning(f"No existing articles history for {lang_region}. Starting fresh.")
 
         with open(feed_file) as feeds:
             feeds_data = json.loads(feeds.read())
 
     except Exception as e:
-        logger.info(e)
+        logger.exception(e)
         continue
 
     accumulate_articles(feeds_data, lang_region)
     logger.info("Finished feeds accumulator")
 
     logger.info("Start sanitizing articles_history...")
-    sanitize_articles_history(lang_region)
-    logger.info("Finished sanitizing articles_history.")
+    final_rows = sanitize_articles_history(lang_region)
+    logger.info("Finished sanitizing articles_history.", previous_rows=previous_rows, final_rows=final_rows)
+
+    if previous_rows and final_rows < previous_rows * MIN_RETAINED_RATIO:
+        logger.error("Articles history shrank too much. Skipping upload.",
+                     previous_rows=previous_rows, final_rows=final_rows)
+        continue
 
     if not config.NO_UPLOAD:
-        upload_file(config.OUTPUT_DIR + config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region),
+        upload_file(history_path(lang_region),
                     config.PUB_S3_BUCKET,
                     f"source-suggestions/{config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region)}")
 
