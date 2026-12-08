@@ -1,6 +1,7 @@
 import logging
 import mimetypes
 import os
+from urllib.parse import urlparse
 
 import boto3
 import numpy as np
@@ -54,6 +55,27 @@ def download_file(file_name, bucket, object_name=None):
             return False
         raise
     return True
+
+
+def _hostname(url):
+    if not url:
+        return ''
+    if '//' not in url:
+        url = '//' + url
+    return (urlparse(url).hostname or '').lower()
+
+
+def is_excluded_source(source):
+    for key in ('site_url', 'feed_url'):
+        host = _hostname(source.get(key))
+        for domain in config.EXCLUDED_DOMAINS:
+            if host == domain or host.endswith('.' + domain):
+                return True
+    return False
+
+
+def filter_excluded_sources(sources_data):
+    return [s for s in sources_data if not is_excluded_source(s)]
 
 
 def clean_source_similarity_file(sources_data, sources_sim_data):

@@ -13,7 +13,8 @@ from embeddings import (EMBEDDING_DIMENSIONALITY,
                         compute_source_representation_from_articles,
                         compute_source_similarity)
 from utils import (clean_source_similarity_file, download_file,
-                   get_source_id_for_title, history_path, output_path,
+                   filter_excluded_sources, get_source_id_for_title,
+                   history_path, output_path,
                    upload_file)
 
 logger = get_logger()
@@ -49,6 +50,9 @@ for lang_region, model_name in config.LANG_REGION_MODEL_MAP:
         logger.exception(e)
         continue
 
+    total_sources = len(sources_data)
+    sources_data = filter_excluded_sources(sources_data)
+    logger.info(f"Excluded {total_sources - len(sources_data)} sources")
     sources_df = pd.json_normalize(sources_data)
     total_sources = len(sources_df)
     sources_df = sources_df.dropna(subset=['publisher_id'])
