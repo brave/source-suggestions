@@ -1,5 +1,6 @@
 import logging
 import mimetypes
+import os
 
 import boto3
 import numpy as np
@@ -9,6 +10,14 @@ import config
 
 boto_session = boto3.Session()
 s3_client = boto_session.client('s3')
+
+
+def output_path(filename):
+    return os.path.join(config.OUTPUT_DIR, filename)
+
+
+def history_path(lang_region):
+    return output_path(config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region))
 
 
 class InvalidS3Bucket(Exception):

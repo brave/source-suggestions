@@ -1,5 +1,4 @@
 import json
-import os
 import pathlib
 
 import pandas as pd
@@ -7,17 +6,13 @@ from structlog import get_logger
 from tqdm import tqdm
 
 import config
-from utils import download_file, upload_file
+from utils import download_file, history_path, upload_file
 
 logger = get_logger()
 
 
 HISTORY_COLUMNS = ['title', 'description', 'publish_time', 'publisher_id']
 MIN_RETAINED_RATIO = 0.5
-
-
-def history_path(lang_region):
-    return os.path.join(config.OUTPUT_DIR, config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region))
 
 
 def sanitize_articles_history(lang_region):

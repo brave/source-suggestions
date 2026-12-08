@@ -13,7 +13,8 @@ from embeddings import (EMBEDDING_DIMENSIONALITY,
                         compute_source_representation_from_articles,
                         compute_source_similarity)
 from utils import (clean_source_similarity_file, download_file,
-                   get_source_id_for_title, upload_file)
+                   get_source_id_for_title, history_path, output_path,
+                   upload_file)
 
 logger = get_logger()
 
@@ -28,7 +29,7 @@ for lang_region, model_name in config.LANG_REGION_MODEL_MAP:
     try:
 
         if not config.NO_DOWNLOAD:
-            if not download_file(config.OUTPUT_DIR + "/" + config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region),
+            if not download_file(history_path(lang_region),
                                  config.PUB_S3_BUCKET,
                                  f"source-suggestions/{config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region)}"):
                 logger.error(f"Articles history not found for {lang_region}. Skipping.")
@@ -60,7 +61,7 @@ for lang_region, model_name in config.LANG_REGION_MODEL_MAP:
         logger.warning(f"Sources reduced from {total_sources} to {len(sources_df)} for {lang_region}")
     sources_df["source_representation"] = np.nan
 
-    articles_df = pd.read_csv(config.OUTPUT_DIR + '/' + config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region),
+    articles_df = pd.read_csv(history_path(lang_region),
                               header=None, names=['title', 'description', 'timestamp', 'publisher_id'])
     articles_df = articles_df[articles_df.publisher_id != 'publisher_id']
 
@@ -86,7 +87,7 @@ for lang_region, model_name in config.LANG_REGION_MODEL_MAP:
                 f"Source {publisher_names[i]} has no articles. Skipping...")
 
     valid_ratio = has_repr.mean() if has_repr.size else 0.0
-    if valid_ratio < config.MIN_VALID_SOURCES_RATIO:
+    if valid_ratio < config.MINIMUM_VALID_SOURCES_RATIO:
         logger.error(f"Too few sources with embeddings for {lang_region}. Skipping output.",
                      valid_sources=int(has_repr.sum()), total_sources=int(has_repr.size))
         continue
@@ -96,7 +97,7 @@ for lang_region, model_name in config.LANG_REGION_MODEL_MAP:
     sources_representation = pd.concat(
         [sources_representation, pd.DataFrame(reprs)], axis=1)
     sources_representation.to_csv(
-        f'output/{config.SOURCE_EMBEDDINGS.format(LANG_REGION=lang_region)}.csv', header=None)
+        output_path(f'{config.SOURCE_EMBEDDINGS.format(LANG_REGION=lang_region)}.csv'), header=None)
     logger.info("Finished building source embeddings.")
 
     # For each source pair, compute pair similarity
@@ -150,24 +151,23 @@ for lang_region, model_name in config.LANG_REGION_MODEL_MAP:
         sources_data, top10_dictionary)
 
     logger.info("Outputting sources similarities files")
-    with open(f'output/{config.SOURCE_SIMILARITY_T10.format(LANG_REGION=lang_region)}.json', 'w') as f:
+    with open(output_path(f'{config.SOURCE_SIMILARITY_T10.format(LANG_REGION=lang_region)}.json'), 'w') as f:
         json.dump(top10_dictionary, f)
-    with open(f'output/{config.SOURCE_SIMILARITY_T10_HR.format(LANG_REGION=lang_region)}.json', 'w') as f:
+    with open(output_path(f'{config.SOURCE_SIMILARITY_T10_HR.format(LANG_REGION=lang_region)}.json'), 'w') as f:
         json.dump(top10_dictionary_human_readable, f)
 
     logger.info("Script has finished running.")
 
     if not config.NO_UPLOAD:
-        upload_file(config.OUTPUT_DIR + "/" + f'/{config.SOURCE_SIMILARITY_T10.format(LANG_REGION=lang_region)}.json',
+        upload_file(output_path(f'{config.SOURCE_SIMILARITY_T10.format(LANG_REGION=lang_region)}.json'),
                     config.PUB_S3_BUCKET,
                     f"source-suggestions/{config.SOURCE_SIMILARITY_T10.format(LANG_REGION=lang_region)}.json")
 
         upload_file(
-            config.OUTPUT_DIR + "/" +
-            f'/{config.SOURCE_SIMILARITY_T10_HR.format(LANG_REGION=lang_region)}.json',
+            output_path(f'{config.SOURCE_SIMILARITY_T10_HR.format(LANG_REGION=lang_region)}.json'),
             config.PUB_S3_BUCKET,
             f"source-suggestions/{config.SOURCE_SIMILARITY_T10_HR.format(LANG_REGION=lang_region)}.json")
 
-        upload_file(config.OUTPUT_DIR + "/" + f'/{config.SOURCE_EMBEDDINGS.format(LANG_REGION=lang_region)}.csv',
+        upload_file(output_path(f'{config.SOURCE_EMBEDDINGS.format(LANG_REGION=lang_region)}.csv'),
                     config.PUB_S3_BUCKET,
                     f"source-suggestions/{config.SOURCE_EMBEDDINGS.format(LANG_REGION=lang_region)}.csv")
