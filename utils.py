@@ -1,5 +1,6 @@
 import logging
 import mimetypes
+import os
 from urllib.parse import urlparse
 
 import boto3
@@ -10,6 +11,14 @@ import config
 
 boto_session = boto3.Session()
 s3_client = boto_session.client('s3')
+
+
+def output_path(filename):
+    return os.path.join(config.OUTPUT_DIR, filename)
+
+
+def history_path(lang_region):
+    return output_path(config.ARTICLE_HISTORY_FILE.format(LANG_REGION=lang_region))
 
 
 class InvalidS3Bucket(Exception):
@@ -41,8 +50,10 @@ def download_file(file_name, bucket, object_name=None):
         s3_client.download_file(bucket, object_name, file_name)
 
     except ClientError as e:
-        logging.error(e)
-        return False
+        if e.response.get('Error', {}).get('Code') in ('404', 'NoSuchKey'):
+            logging.error(e)
+            return False
+        raise
     return True
 
 
@@ -68,19 +79,15 @@ def filter_excluded_sources(sources_data):
 
 
 def clean_source_similarity_file(sources_data, sources_sim_data):
-    sources_id = [sources.get("publisher_id") for sources in sources_data]
+    sources_id = {sources.get("publisher_id") for sources in sources_data}
 
-    for s_id in sources_id:
-        if s_id not in sources_sim_data:
-            sources_sim_data.pop(s_id, None)
+    cleaned = {}
+    for s_id, suggestions in sources_sim_data.items():
+        if s_id not in sources_id:
             continue
+        cleaned[s_id] = [s for s in suggestions if s["source"] in sources_id]
 
-        if s_id in sources_sim_data:
-            for index, suggestion in enumerate(sources_sim_data[s_id]):
-                if suggestion["source"] not in sources_id:
-                    sources_sim_data[s_id].pop(index)
-
-    return sources_sim_data
+    return cleaned
 
 
 def get_source_id_for_title(title, sources_df):
